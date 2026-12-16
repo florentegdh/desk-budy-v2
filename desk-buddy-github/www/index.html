@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Desk Buddy</title>
+<meta name="claude:search" content="Desk buddy: una cara de robot con ojos animados que parpadea y mira alrededor. Sin botones: reacciona a la voz (hola, te quiero, duerme, enfoque) y se marea si agitas el móvil. Estilo Ukiie, Emo y Eilik.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#0b0f1a;--eye:#6ff7e8;--ui:#9aa6c4;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+:root[data-theme="pink"]{--eye:#ffb3d9}
+:root[data-theme="violet"]{--eye:#c9b8ff}
+:root[data-theme="amber"]{--eye:#ffd27a}
+:root[data-theme="green"]{--eye:#9dff9d}
+html,body{height:100%;margin:0;background:var(--bg);font-family:system-ui,sans-serif;color:var(--ui);overflow:hidden;-webkit-user-select:none;user-select:none}
+#app{height:100%;display:flex;flex-direction:column;padding:12px;box-sizing:border-box}
+#screen{flex:1;position:relative;touch-action:manipulation}
+canvas{width:100%;height:100%;display:block}
+#status{font-size:16px;min-height:22px;text-align:center}
+#status.focus-active{display:block;width:fit-content;max-width:calc(100% - 32px);margin:10px auto 14px;padding:15px 26px 17px;box-sizing:border-box;border:1px solid color-mix(in srgb,var(--eye) 58%,transparent);border-radius:24px;background:linear-gradient(145deg,rgba(255,255,255,.09),rgba(255,255,255,.025));box-shadow:0 0 24px color-mix(in srgb,var(--eye) 22%,transparent),inset 0 1px 0 rgba(255,255,255,.10);color:var(--eye);font-size:clamp(30px,8vw,48px);font-weight:800;line-height:1.12;letter-spacing:.025em;font-variant-numeric:tabular-nums;text-shadow:0 0 16px color-mix(in srgb,var(--eye) 42%,transparent)}
+#status.focus-active::before{content:"MODO ENFOQUE";display:block;margin-bottom:7px;font-size:11px;line-height:1.2;font-weight:700;letter-spacing:.22em;opacity:.72}
+#heard{font-size:13px;min-height:18px;text-align:center;opacity:.6;padding-bottom:10px}
+#start{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(11,15,26,.85);font-size:18px;text-align:center;padding:30px;z-index:5}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="status"></div>
+  <div id="screen"><canvas id="c"></canvas></div>
+  <div id="heard"></div>
+</div>
+<div id="start">Toca para despertarme 👀<br><small>(activaré el micrófono y el movimiento)</small></div>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const status=document.getElementById('status'),heard=document.getElementById('heard');
+let W,H;
+function resize(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;W=cv.width=r.width*d;H=cv.height=r.height*d}
+addEventListener('resize',resize);resize();
+
+let emo='normal',emoUntil=0,look={x:0,y:0},lookT={x:0,y:0},blink=0,nextBlink=2000,nextLook=1500,t0=performance.now();
+let focusEnd=0,focusing=false,taps=0,lastTap=0,lastAct=performance.now(),zz=0,spin=0;
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const msgs={happy:'¡Hola! 😊',love:'Te quiero 💕',sleep:'zzz…',angry:'¡Grr! 😠',surprise:'¡Oh!',sad:'Buaaa… 😢',wink:'😉',dance:'♪ ♫ ♪',dizzy:'Uuuf, qué mareo… 😵‍💫',normal:''};
+function setEmo(e,ms=3500){emo=e;emoUntil=ms?performance.now()+ms:0;lastAct=performance.now();if(!focusing)status.textContent=msgs[e]||''}
+
+// ---- tocar ----
+document.getElementById('screen').addEventListener('pointerdown',ev=>{
+  const r=cv.getBoundingClientRect();
+  lookT.x=((ev.clientX-r.left)/r.width-.5)*2;lookT.y=((ev.clientY-r.top)/r.height-.5)*2;
+  const now=performance.now();taps=(now-lastTap<600)?taps+1:1;lastTap=now;
+  if(taps>=5){setEmo('angry',3000);taps=0}else if(taps>=3)setEmo('love',3000);else setEmo('surprise',900);
+  if(navigator.vibrate)navigator.vibrate(15);
+});
+
+// ---- foco ----
+function startFocus(){focusing=true;status.classList.add('focus-active');focusEnd=Date.now()+25*60*1000;setEmo('normal',0)}
+function stopFocus(){focusing=false;status.classList.remove('focus-active');status.textContent='';setEmo('happy')}
+
+// ---- voz ----
+const themeMap={rosa:'pink',violeta:'violet',morado:'violet',ámbar:'amber',ambar:'amber',naranja:'amber',verde:'green',azul:null,cian:null};
+function onSpeech(txt){
+  const s=txt.toLowerCase();heard.textContent='🎤 “'+txt+'”';
+  const has=(...w)=>w.some(x=>s.includes(x));
+  if(has('para el enfoque','termina','parar','detén','deten')&&focusing)return stopFocus();
+  if(has('enfoque','concentr','estudiar','pomodoro','trabajar'))return startFocus();
+  if(has('te quiero','amor','cariño','guapo','bonito','eres lindo'))return setEmo('love',4000);
+  if(has('duerme','dormir','buenas noches','sueño','a la cama'))return setEmo('sleep',12000);
+  if(has('enfad','grr','malo','tonto','idiota'))return setEmo('angry',3500);
+  if(has('triste','llora','pena','lo siento'))return setEmo('sad',4500);
+  if(has('baila','música','fiesta','canta'))return setEmo('dance',6000);
+  if(has('guiño','guiña','guiñar'))return setEmo('wink',2500);
+  if(has('sorpresa','boo','susto','wow','ostras'))return setEmo('surprise',2500);
+  if(has('mareo','mareado','gira'))return setEmo('dizzy',4000);
+  if(has('hola','buenas','buenos días','hey','despierta','qué tal'))return setEmo('happy',4000);
+  if(has('gracias','bien hecho','genial','bravo','felicidades'))return setEmo('happy',4000);
+  for(const k in themeMap)if(s.includes(k)){themeMap[k]?document.documentElement.dataset.theme=themeMap[k]:document.documentElement.removeAttribute('data-theme');return setEmo('happy',2000)}
+  setEmo('surprise',1200);
+}
+let rec;
+async function startNativeVoice(){
+  const SR=window.Capacitor.Plugins.SpeechRecognition;
+  try{const p=await SR.requestPermissions();if(p.speechRecognition!=='granted'){heard.textContent='Permite el micrófono en ajustes';return}}catch(_){}
+  const loop=async()=>{
+    for(;;){
+      try{const r=await SR.start({language:'es-ES',maxResults:1,partialResults:false,popup:false});
+        if(r&&r.matches&&r.matches[0])onSpeech(r.matches[0])}
+      catch(_){await new Promise(r=>setTimeout(r,700))}
+    }};
+  loop();
+}
+function startVoice(){
+  if(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()&&Capacitor.Plugins.SpeechRecognition)return startNativeVoice();
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){heard.textContent='Tu navegador no admite voz (prueba Chrome o Safari)';return}
+  rec=new SR();rec.lang='es-ES';rec.continuous=true;rec.interimResults=false;
+  rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)onSpeech(e.results[i][0].transcript)};
+  rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed')heard.textContent='Micrófono bloqueado: permítelo en ajustes'};
+  rec.onend=()=>{try{rec.start()}catch(_){}};
+  try{rec.start()}catch(_){}
+}
+
+// ---- agitar ----
+let lastA=null,shake=0;
+function onMotion(e){const a=e.accelerationIncludingGravity;if(!a)return;
+  const m=Math.hypot(a.x||0,a.y||0,a.z||0);
+  if(lastA!==null){const d=Math.abs(m-lastA);shake=shake*.9+d;
+    if(shake>14&&emo!=='dizzy'){setEmo('dizzy',5000);if(navigator.vibrate)navigator.vibrate([40,30,40])}
+    else if(shake>14&&emo==='dizzy')emoUntil=performance.now()+4000}
+  lastA=m}
+async function startMotion(){
+  try{if(typeof DeviceMotionEvent!=='undefined'&&DeviceMotionEvent.requestPermission){const r=await DeviceMotionEvent.requestPermission();if(r!=='granted')return}
+    addEventListener('devicemotion',onMotion)}catch(_){}
+}
+document.getElementById('start').addEventListener('click',function(){
+  this.remove();try{navigator.wakeLock&&navigator.wakeLock.request('screen')}catch(_){}startMotion();startVoice();setEmo('happy',2500);
+});
+
+// ---- dibujo ----
+function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()}
+function heart(x,y,s){ctx.beginPath();ctx.moveTo(x,y+s*.9);ctx.bezierCurveTo(x-s*1.6,y-s*.1,x-s*.8,y-s*1.2,x,y-s*.4);ctx.bezierCurveTo(x+s*.8,y-s*1.2,x+s*1.6,y-s*.1,x,y+s*.9);ctx.fill()}
+function spiral(x,y,r,rot){ctx.beginPath();for(let a=0;a<14;a+=.15){const rad=r*a/14;const px=x+Math.cos(a+rot)*rad,py=y+Math.sin(a+rot)*rad;a?ctx.lineTo(px,py):ctx.moveTo(px,py)}ctx.stroke()}
+
+function frame(now){
+  requestAnimationFrame(frame);
+  const dt=now-t0;t0=now;
+  if(emoUntil&&now>emoUntil){emo='normal';emoUntil=0;if(!focusing)status.textContent=''}
+  if(now>nextLook&&emo==='normal'){lookT.x=(Math.random()*2-1)*.8;lookT.y=(Math.random()*2-1)*.5;nextLook=now+1200+Math.random()*2500;if(Math.random()<.15)lookT.x=lookT.y=0}
+  look.x+=(lookT.x-look.x)*.12;look.y+=(lookT.y-look.y)*.12;
+  if(now>nextBlink){blink=1;nextBlink=now+2000+Math.random()*3500}
+  if(blink>0)blink-=dt/160;
+  const closed=blink>0?Math.sin(Math.max(0,blink)*Math.PI):0;
+  if(focusing){const left=focusEnd-Date.now();
+    if(left<=0){focusing=false;status.classList.remove('focus-active');setEmo('love',6000);status.textContent='¡Lo lograste! 🎉'}
+    else{const m=Math.floor(left/60000),s=Math.floor(left%60000/1000);status.textContent='Enfoque '+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')}}
+  if(!focusing&&emo==='normal'&&now-lastAct>60000){setEmo('sleep',9000)}
+
+  ctx.clearRect(0,0,W,H);
+  const col=css('--eye'),cx=W/2,cy=H/2,u=Math.min(W,H*1.2)/10;
+  ctx.fillStyle=col;ctx.strokeStyle=col;ctx.shadowColor=col;ctx.shadowBlur=u*.9;
+  let bob=Math.sin(now/900)*u*.08,sway=0;
+  if(emo==='dance'){bob=Math.abs(Math.sin(now/220))*-u*.5;sway=Math.sin(now/440)*u*.6}
+  if(emo==='dizzy'){sway=Math.sin(now/90)*u*.25;spin+=dt/150}
+  const ew=u*2.1,eh=u*2.5,gap=u*1.7;
+  const lx=cx-gap/2-ew+look.x*u*.7+sway,rx=cx+gap/2+look.x*u*.7+sway,ey=cy-eh/2-u*.5+look.y*u*.5+bob;
+  const k=emo==='normal'?(focusing?.2+.8*closed:closed):0;
+  const h=eh*(1-.92*k);
+  ctx.lineWidth=u*.32;ctx.lineCap='round';
+  if(emo==='sleep'){
+    for(const x of [lx,rx]){ctx.beginPath();ctx.arc(x+ew/2,ey+eh/2,ew*.4,.15*Math.PI,.85*Math.PI);ctx.stroke()}
+    zz+=dt/700;ctx.font=`bold ${u*.8}px sans-serif`;ctx.shadowBlur=0;
+    for(let i=0;i<3;i++){const p=(zz+i/3)%1;ctx.globalAlpha=1-p;ctx.fillText('z',cx+u*3+p*u*1.5,cy-u-p*u*2)}
+    ctx.globalAlpha=1;ctx.shadowBlur=u*.9;
+  }else if(emo==='love'){
+    for(const x of [lx+ew/2,rx+ew/2]){heart(x,ey+eh/2,u*(1.1+Math.sin(now/180)*.08))}
+  }else if(emo==='dizzy'){
+    ctx.lineWidth=u*.22;for(const x of [lx+ew/2,rx+ew/2])spiral(x,ey+eh/2,ew*.55,spin);
+  }else if(emo==='happy'||emo==='dance'){
+    for(const x of [lx,rx]){ctx.beginPath();ctx.arc(x+ew/2,ey+eh*.65,ew*.42,1.15*Math.PI,1.85*Math.PI);ctx.stroke()}
+  }else if(emo==='wink'){
+    rr(lx,ey,ew,eh,u*.7);ctx.beginPath();ctx.arc(rx+ew/2,ey+eh*.65,ew*.42,1.15*Math.PI,1.85*Math.PI);ctx.stroke();
+  }else{
+    const hh=emo==='surprise'?eh*1.15:emo==='sad'?eh*.8:h;
+    rr(lx,ey+(eh-hh)/2,ew,Math.max(hh,u*.2),u*.7);rr(rx,ey+(eh-hh)/2,ew,Math.max(hh,u*.2),u*.7);
+    if(emo==='angry'||emo==='sad'){ctx.save();ctx.shadowBlur=0;ctx.fillStyle=css('--bg');
+      for(const[x,d]of[[lx,1],[rx,-1]]){const inner=emo==='angry'?d>0:d<0;ctx.beginPath();ctx.moveTo(x-u*.2,ey-u*.1);ctx.lineTo(x+ew+u*.2,ey-u*.1);
+        ctx.lineTo(inner?x+ew+u*.2:x-u*.2,ey+eh*.5);ctx.closePath();ctx.fill()}ctx.restore()}
+    if(emo==='sad'){const tp=(now/900)%1;ctx.beginPath();ctx.ellipse(lx+ew*.5,ey+eh+tp*u*2,u*.15,u*.25,0,0,7);ctx.fill()}
+  }
+  const my=cy+eh*.75+bob;ctx.lineWidth=u*.28;
+  if(emo==='happy'||emo==='love'||emo==='wink'||emo==='dance'||(emo==='normal'&&!focusing)){ctx.beginPath();ctx.arc(cx+sway,my-u*.5,u*.8,.2*Math.PI,.8*Math.PI);ctx.stroke()}
+  else if(emo==='surprise'){ctx.beginPath();ctx.ellipse(cx,my,u*.35,u*.45,0,0,7);ctx.stroke()}
+  else if(emo==='angry'||emo==='sad'){ctx.beginPath();ctx.arc(cx,my+u*.6,u*.8,1.2*Math.PI,1.8*Math.PI);ctx.stroke()}
+  else if(emo==='dizzy'){ctx.beginPath();for(let i=-20;i<=20;i++){const px=cx+i*u*.04,py=my+Math.sin(i*.6+now/100)*u*.12;i>-20?ctx.lineTo(px,py):ctx.moveTo(px,py)}ctx.stroke()}
+  else if(focusing){ctx.beginPath();ctx.moveTo(cx-u*.5,my);ctx.lineTo(cx+u*.5,my);ctx.stroke()}
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
