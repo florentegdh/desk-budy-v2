@@ -2,43 +2,50 @@ name: Build Desk Buddy APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Descargar repositorio
         uses: actions/checkout@v4
 
-      - name: Set up Java
+      - name: Configurar Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
-      - name: Set up Node
+      - name: Configurar Node
         uses: actions/setup-node@v4
         with:
           node-version: '20'
 
-      - name: Install dependencies
+      - name: Instalar dependencias
+        working-directory: desk-buddy-github
         run: npm install
 
-      - name: Build web app
-        run: npm run build
+      - name: Crear proyecto Android
+        working-directory: desk-buddy-github
+        run: npx cap add android
 
-      - name: Sync Android
+      - name: Sincronizar Android
+        working-directory: desk-buddy-github
         run: npx cap sync android
 
-      - name: Build APK
+      - name: Compilar APK
+        working-directory: desk-buddy-github
         run: |
           chmod +x android/gradlew
           cd android
           ./gradlew assembleDebug
 
-      - name: Upload APK
+      - name: Descargar APK
         uses: actions/upload-artifact@v4
         with:
-          name: desk-buddy-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: Desk-Buddy-APK
+          path: desk-buddy-github/android/app/build/outputs/apk/debug/app-debug.apk
